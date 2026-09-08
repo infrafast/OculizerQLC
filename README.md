@@ -342,3 +342,8 @@ for the detailed lifecycle and validation procedure.
 Oculizer reuses the existing audio and EfficientAT inference pipeline for fast
 speech decisions. It does not create another model, FFT pass, unbounded queue,
 or polling worker, keeping Raspberry Pi CPU and memory use bounded.
+
+## License
+
+OculizerQLC is distributed under the GNU General Public License version 3.0
+(`GPL-3.0-only`). See [LICENSE](LICENSE) for the complete license text.
