@@ -1,8 +1,11 @@
 # OculizerQLC
 
-OculizerQLC analyzes live or recorded audio, predicts an artistic lighting
-scene, and controls a local or remote QLC+ 5 project through the QLC+ Native
-Server. QLC+ owns the Virtual Console, Functions, fixtures, universes, and DMX
+Oculizer analyzes live or recorded audio, predicts an artistic pattern.
+Credit: LandryBulls/Oculizer
+
+OculizerQLC is a fork of it and specializes in lighting scene, and controls 
+a local or remote QLC+ 5 project through the QLC+ Native Server. 
+QLC+ owns the Virtual Console, Functions, fixtures, universes, and DMX
 output. Oculizer owns audio analysis, inference, transition policy, priority
 silence/speech detection, and normalized `master`, `bass`, `mid`, and `high`
 modulations.
