@@ -25,8 +25,10 @@ def parse_args(argv=None):
         help="Unix control socket path (default: discover one active runtime)",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
-    for command in ("status", "auto", "pause", "dynamic-controls"):
+    for command in ("status", "auto", "pause", "dynamic-controls", "audio-devices"):
         subparsers.add_parser(command)
+    audio_input = subparsers.add_parser("audio-input", help="Read or save an input for the next launch")
+    audio_input.add_argument("selector", nargs="?", help="default, a listed selector, or an input index")
     scene = subparsers.add_parser("scene")
     scene.add_argument("scene")
     dynamic_control = subparsers.add_parser("dynamic-control")
@@ -40,6 +42,8 @@ def build_request(args):
         request["scene"] = args.scene
     elif args.command == "dynamic-control":
         request["name"] = args.name
+    elif args.command == "audio-input" and args.selector is not None:
+        request["selector"] = args.selector
     return request
 
 

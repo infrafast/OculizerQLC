@@ -44,7 +44,7 @@ Run it again after updating the repository. To select a particular interpreter:
 
 ## Interactive operation
 
-Start with the OS-default input:
+Start using the saved input in `config/oculizer.json` (OS default on a fresh install):
 
 ```bash
 ./.venv/bin/python oculize.py
@@ -108,7 +108,7 @@ Oculizer before manipulating QLC+ directly.
 Run the non-interactive process directly:
 
 ```bash
-./.venv/bin/python oculizer_service.py --input-device default --dynamic-control normal
+./.venv/bin/python oculizer_service.py --dynamic-control normal
 ```
 
 The headless and interactive applications use the same inference, routing,
@@ -134,15 +134,53 @@ prediction scheduling, Web listener, and other startup-owned changes are
 marked as requiring a restart. The service view can confirm that restart from
 the page; a local headless target displays its exact relaunch command.
 
+### Audio input selection
+
+The Audio input card lists the input devices reported by PortAudio on the
+target runtime. Refresh (↻) queries the list again without reopening the audio
+stream. Select **Default system input** or a specific device; unique device
+names are saved where possible, rather than unstable indices. Duplicate or
+reserved names use their index. If a USB device does not appear after plugging
+it in, PortAudio may require a runtime restart before it can enumerate it.
+
+The active input name is independent of the selected configuration. The
+**Monitor** toggle is off by default. When enabled it displays the existing
+RMS as a 30-segment dBFS meter (−60 to 0 dBFS) and increases the browser status
+poll from 1 Hz to 2 Hz. Disabling it restores the original cadence without
+adding audio processing or opening an additional capture stream. The graph continues at its normal rate.
+
+Apply configuration in the Audio input card to save only that setting; the
+main configuration button still applies the full form. Restart the service,
+or stop and relaunch the foreground process to activate the selection. Explicit `--input-device` (or
+`--audio-file`) launch arguments override the saved input; omit them when
+relaunching to use the configuration.
+
+The same input setting is accessible through the running runtime's CLI control socket:
+```bash
+oculizerctl audio-devices
+oculizerctl audio-input
+oculizerctl audio-input "USB Audio Device"
+```
+For a standalone installation, substitute `./.venv/bin/python oculizerctl.py`
+for `oculizerctl`.
+The last command saves the listed selector for the next launch, without
+interrupting capture. It also accepts `default` or a listed input index.
+Use `--socket PATH` if multiple runtimes are active.
+
 The Web server is not started by `oculize.py` and controls the headless runtime
-that owns it. Machine/startup values such as audio input and Web listener are
-grouped under **Service startup** and read from or written to
+that owns it. The audio input card reads/writes the effective startup source;
+other machine/startup values such as the Web listener are
+grouped under **Service startup**. For an installed service these values use
 `/etc/oculizer/deployment.json`; analysis,
 detection, modulation, routing, and scene values use the repository's
 `config/oculizer.json`. A single Apply validates, backs up, and updates the
 appropriate source for every changed field. The application configuration is
 intentionally shared by service and local headless launches. Each field and
-the configuration header show its effective source.
+the configuration header show its effective source. The audio selector saved
+by a standalone interactive or headless launch is in `config/oculizer.json`;
+an installed service keeps its independent machine-specific selector in
+`deployment.json`. Both modes use the same capture pipeline and selection
+logic.
 Disable the Web child completely when starting headless mode:
 
 ```bash

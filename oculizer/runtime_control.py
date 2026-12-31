@@ -122,6 +122,7 @@ class RuntimeControl:
                 queue_depth = prediction_queue.qsize()
             except (AttributeError, NotImplementedError):
                 queue_depth = None
+            audio_file = getattr(self.oculizer, "audio_file", None)
             return {
                 "mode": self.mode,
                 "manual_scene": self.router.manual_override,
@@ -133,6 +134,10 @@ class RuntimeControl:
                 "predicted_scene": getattr(self.oculizer, "current_predicted_scene", None),
                 "latest_prediction": getattr(self.oculizer, "latest_prediction", None),
                 "audio_rms": getattr(self.oculizer, "current_audio_rms", None),
+                "audio_input_selector": getattr(self.oculizer, "input_device", None),
+                "audio_device_index": getattr(self.oculizer, "device_idx", None),
+                "audio_device_name": getattr(self.oculizer, "audio_device_name", None),
+                "audio_file": audio_file.name if audio_file is not None else None,
                 "prediction_queue_depth": queue_depth,
                 "prediction_queue_max_seen": getattr(self.oculizer, "max_queue_depth_seen", None),
                 "launch": dict(self.launch_info),
@@ -216,6 +221,30 @@ class RuntimeControl:
         if command == "audio-devices":
             from oculizer.audio.sources import list_audio_input_devices
             return {"devices": list_audio_input_devices()}
+        if command == "audio-input":
+            current = self.configuration()
+            selector = request.get("selector")
+            if selector is None:
+                status = self.status()
+                return {
+                    "configured": current["values"]["audio.input_device"],
+                    "active_selector": status["audio_input_selector"],
+                    "active_device": status["audio_device_name"],
+                    "audio_file": status["audio_file"],
+                    "sources": current["sources"],
+                }
+            from oculizer.audio.sources import list_audio_input_devices
+            if not isinstance(selector, str) or not selector.strip():
+                raise ValueError("audio-input requires default, a listed selector, or an input index")
+            # Validate explicit selections against the runtime's input inventory.
+            # The default selector remains available even if no input is present.
+            if selector != "default":
+                devices = list_audio_input_devices()
+                if not any(selector in (device["selector"], str(device["index"])) for device in devices):
+                    raise ValueError("unknown audio input selector; run audio-devices to list inputs")
+            return self.apply_configuration(
+                {"audio.input_device": selector}, current["revision"]
+            )
         if command == "config-apply":
             return self.apply_configuration(
                 request.get("changes"), request.get("expected_revision")

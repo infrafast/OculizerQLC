@@ -32,7 +32,37 @@
     </section>
     <section class="panel">
       <div class="section-title"><h2>Configuration</h2><span id="config-path"></span></div>
-      <form id="config-form"><div id="fields"></div><div class="apply-row"><button type="submit">Apply configuration</button><button type="button" id="restart" hidden>Restart Oculizer</button><span id="apply-result"></span></div></form>
+      <form id="config-form">
+        <section class="audio-input-card" aria-labelledby="audio-input-title">
+          <div class="audio-card-heading">
+            <h2 id="audio-input-title">Audio input</h2>
+            <span id="audio-running" class="pill pending">Connecting</span>
+          </div>
+          <label for="f-audio.input_device">Input device</label>
+          <div class="audio-device-row">
+            <select id="f-audio.input_device" data-path="audio.input_device" disabled></select>
+            <button type="button" id="refresh-audio-devices" title="Refresh audio inputs" aria-label="Refresh audio inputs" disabled>↻</button>
+          </div>
+          <small id="audio-inventory-message" class="audio-note" role="status"></small>
+          <div class="audio-active">Active: <strong id="active-audio-device">—</strong></div>
+          <div class="audio-monitor-heading">
+            <span>Input level (RMS)</span>
+            <button type="button" id="audio-monitor" aria-pressed="false">Monitor</button>
+          </div>
+          <div class="audio-meter-row">
+            <div id="audio-meter" role="meter" aria-label="Audio input RMS in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60" aria-valuetext="Monitor off"></div>
+            <output id="audio-db">Off</output>
+          </div>
+          <div class="audio-card-footer">
+            <small id="audio-state" class="audio-note" role="status">Loading configuration…</small>
+            <button type="submit" id="apply-audio" formnovalidate disabled>Apply configuration</button>
+            <button type="button" id="audio-restart" hidden>Restart Oculizer</button>
+          </div>
+          <small id="audio-apply-result" role="status"></small>
+        </section>
+        <div id="fields"></div>
+        <div class="apply-row"><button type="submit" id="apply-config" disabled>Apply configuration</button><button type="button" id="restart" hidden>Restart Oculizer</button><span id="apply-result"></span></div>
+      </form>
     </section>
     <section class="panel"><h2>Recent logs</h2><pre id="logs"></pre></section>
   </main>

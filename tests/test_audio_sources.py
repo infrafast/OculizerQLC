@@ -128,6 +128,22 @@ class SoundDeviceAudioSourceTests(unittest.TestCase):
         self.assertEqual([item["index"] for item in result], [1, 2])
         self.assertFalse(result[0]["default"])
         self.assertTrue(result[1]["default"])
+        self.assertEqual([item["selector"] for item in result], ["USB input", "Microphone"])
+
+    def test_duplicate_and_reserved_names_use_indices(self):
+        module = Mock()
+        module.PortAudioError = RuntimeError
+        module.query_devices.side_effect = [
+            [
+                {"name": name, "max_input_channels": 1}
+                for name in ("USB", "usb", "default", "123", "Unique")
+            ],
+            {"index": 0},
+        ]
+        with patch.dict(sys.modules, {"sounddevice": module}):
+            devices = list_audio_input_devices()
+        self.assertEqual([device["selector"] for device in devices],
+                         ["0", "1", "2", "3", "Unique"])
 
     def test_adapts_live_stream_to_shared_lifecycle(self):
         stream = Mock()
@@ -240,7 +256,11 @@ class OculizerShutdownTests(unittest.TestCase):
         engine.update_scene_prediction = Mock()
 
         source = MagicMock()
-        source.__enter__.side_effect = lambda: (engine.running.clear(), source)[1]
+        source.__enter__.return_value = source
+        def observe_active_device():
+            self.assertEqual(engine.audio_device_name, "Shared input")
+            engine.running.clear()
+        engine.process_audio_and_lights.side_effect = observe_active_device
         source_type = Mock(return_value=source)
         with (
             patch("oculizer.light.control.sd.query_devices", return_value={
@@ -258,6 +278,8 @@ class OculizerShutdownTests(unittest.TestCase):
             callback=engine.audio_callback,
         )
         self.assertIs(engine.audio_source, source)
+        self.assertIsNone(engine.audio_device_name)
+        self.assertIsNone(engine.current_audio_rms)
 
 
 if __name__ == "__main__":

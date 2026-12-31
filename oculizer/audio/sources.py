@@ -28,14 +28,26 @@ def list_audio_input_devices():
             default_index = int(sd.default.device[0])
         except (AttributeError, IndexError, TypeError, ValueError):
             default_index = None
+    # Exact names survive device-index renumbering. Duplicate names (and
+    # reserved/numeric names) must use an index to select a specific entry.
+    input_names = [
+        str(device.get("name", "")).strip().casefold()
+        for device in devices if int(device.get("max_input_channels", 0)) > 0
+    ]
     result = []
     for index, device in enumerate(devices):
         channels = int(device.get("max_input_channels", 0))
         if channels <= 0:
             continue
+        name = str(device.get("name", f"Input {index}"))
+        key = name.strip().casefold()
+        selector = (name if key and name == name.strip() and key != "default"
+                    and not key.isdigit() and input_names.count(key) == 1
+                    else str(index))
         result.append({
             "index": index,
-            "name": str(device.get("name", f"Input {index}")),
+            "name": name,
+            "selector": selector,
             "channels": channels,
             "default": index == default_index,
         })

@@ -746,13 +746,12 @@ class AudioOculizerController:
             if self.oculizer.audio_file is not None:
                 audio_info = f"Audio file: {self.oculizer.audio_file.name} (looped)"
             else:
-                import sounddevice as sd
-                device_info = sd.query_devices(self.oculizer.device_idx)
+                device_name = self.oculizer.audio_device_name or "opening / unavailable"
                 if self.average_dual_channels:
                     channel_info = " ch1-2 averaged"
                 else:
                     channel_info = " ch1"
-                audio_info = f"Audio: {device_info['name']}{channel_info}"
+                audio_info = f"Audio: {device_name}{channel_info}"
             
             # Compact primary status into one line to preserve graph height.
             primary_parts = [

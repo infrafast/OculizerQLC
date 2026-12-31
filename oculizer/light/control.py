@@ -83,6 +83,7 @@ class Oculizer(threading.Thread):
             else None
         )
         self.audio_source = None
+        self.audio_device_name = None
         self.scene_changed = threading.Event()
         self.scene_changed.set()
         
@@ -664,6 +665,7 @@ class Oculizer(threading.Thread):
                 callback=self.audio_callback
             ) as source:
                 self.audio_source = source
+                self.audio_device_name = fft_device_name
                 if self.scene_prediction_enabled:
                     self.prediction_thread = threading.Thread(target=self.prediction_processing_thread, daemon=True)
                     self.prediction_thread.start()
@@ -681,6 +683,9 @@ class Oculizer(threading.Thread):
                     
         except Exception:
             logger.exception("Error in audio stream")
+        finally:
+            self.audio_device_name = None
+            self.current_audio_rms = None
 
     def process_audio_and_lights(self):
         # QLC+ owns rendering; audio callbacks feed prediction/modulation only.

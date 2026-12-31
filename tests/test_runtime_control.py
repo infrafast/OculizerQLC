@@ -1,5 +1,12 @@
+import json
+from pathlib import Path
+import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+
+from oculizer.config_editor import ConfigurationStore
+from oculizer.runtime_config import configured_audio_input, load_runtime_config
+from raspi_service_pack.run_oculizer import build_command
 
 from oculizer.automatic import AutomaticSceneRouter, PolicyConflictError
 from oculizer.runtime_control import RuntimeControl
@@ -162,6 +169,9 @@ class RuntimeControlTests(unittest.TestCase):
     def test_status_exposes_bounded_telemetry_without_changing_legacy_fields(self):
         control, engine, _master, _frequency = make_control()
         engine.current_audio_rms = 0.125
+        engine.input_device = "default"
+        engine.device_idx = 3
+        engine.audio_device_name = "USB Capture"
         engine.latest_prediction = "wave"
         engine.max_queue_depth_seen = 7
 
@@ -169,8 +179,63 @@ class RuntimeControlTests(unittest.TestCase):
 
         self.assertEqual(result["mode"], "auto")
         self.assertEqual(result["audio_rms"], 0.125)
+        self.assertEqual(result["audio_input_selector"], "default")
+        self.assertEqual(result["audio_device_index"], 3)
+        self.assertEqual(result["audio_device_name"], "USB Capture")
+        self.assertIsNone(result["audio_file"])
         self.assertEqual(result["latest_prediction"], "wave")
         self.assertEqual(result["prediction_queue_max_seen"], 7)
+
+    def test_audio_input_saved_by_cli_or_web_reaches_next_launch(self):
+        control, engine, _master, _frequency = make_control()
+        engine.input_device = "default"
+        engine.device_idx = 1
+        engine.audio_device_name = "System microphone"
+        devices = [{"selector": "USB Capture", "index": 2}]
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory) / "oculizer.json"
+            deployment = Path(directory) / "deployment.json"
+            app.write_text('{"audio": {"input_device": "default"}}')
+            deployment.write_text(json.dumps({
+                "repository": "/opt/OculizerQLC",
+                "audio_input": "default",
+                "dynamic_control": "normal",
+                "control_socket": "/run/oculizer/control.sock",
+            }))
+
+            for installed in (False, True):
+                with self.subTest(installed=installed):
+                    control.config_store = ConfigurationStore(app, deployment if installed else None)
+                    with patch("oculizer.audio.sources.list_audio_input_devices", return_value=devices):
+                        result = control.handle({"command": "audio-input", "selector": "USB Capture"})
+                        self.assertEqual(result["restart_required"], ["audio.input_device"])
+                        with self.assertRaisesRegex(ValueError, "unknown audio input"):
+                            control.handle({"command": "audio-input", "selector": "missing"})
+                    observed = control.handle({"command": "audio-input"})
+                    self.assertEqual(observed["configured"], "USB Capture")
+                    self.assertEqual(observed["active_device"], "System microphone")
+                    self.assertEqual(observed["active_selector"], "default")
+                    if installed:
+                        command = build_command(json.loads(deployment.read_text()))
+                        self.assertEqual(command[command.index("--input-device")+1], "USB Capture")
+                    else:
+                        self.assertEqual(configured_audio_input(load_runtime_config(app)), "USB Capture")
+
+                    # The Web's existing config-apply command uses exactly the same store.
+                    result = control.handle({
+                        "command": "config-apply",
+                        "expected_revision": result["revision"],
+                        "changes": {"audio.input_device": "default"},
+                    })
+                    self.assertEqual(result["restart_required"], ["audio.input_device"])
+                    self.assertEqual(control.handle({"command": "audio-input"})["configured"], "default")
+
+    def test_wav_status_does_not_report_a_live_device(self):
+        control, engine, _master, _frequency = make_control()
+        engine.audio_file = Path("/tmp/track.wav")
+        result = control.status()
+        self.assertEqual(result["audio_file"], "track.wav")
+        self.assertIsNone(result["audio_device_name"])
 
     def test_configuration_commands_use_store_and_hot_apply_router_policy(self):
         control, _engine, _master, _frequency = make_control()

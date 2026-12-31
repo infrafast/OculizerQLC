@@ -13,7 +13,7 @@ import tempfile
 import threading
 from typing import Any, Callable
 
-from oculizer.runtime_config import DEFAULT_CONFIG_PATH, load_runtime_config
+from oculizer.runtime_config import DEFAULT_CONFIG_PATH, configured_audio_input, load_runtime_config
 
 
 @dataclass(frozen=True)
@@ -292,6 +292,7 @@ class ConfigurationStore:
 
     def _effective_values(self, application, deployment):
         values = {field.path: _get_path(application, field.path) for field in CONFIG_FIELDS}
+        values["audio.input_device"] = configured_audio_input(application)
         if deployment is not None:
             for public_path, deployment_key in DEPLOYMENT_FIELD_PATHS.items():
                 if deployment_key in deployment:

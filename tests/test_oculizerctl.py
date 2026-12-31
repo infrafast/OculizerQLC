@@ -95,6 +95,14 @@ class OculizerCtlTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertIn("exists but no Oculizer process", stderr.getvalue())
 
+    def test_audio_input_and_device_inventory_commands(self):
+        for argv, request in (
+            (["audio-devices"], {"command": "audio-devices"}),
+            (["audio-input"], {"command": "audio-input"}),
+            (["audio-input", "USB Capture"], {"command": "audio-input", "selector": "USB Capture"}),
+        ):
+            self.assertEqual(oculizerctl.build_request(oculizerctl.parse_args(argv)), request)
+
     def test_builds_scene_and_dynamic_control_requests(self):
         self.assertEqual(
             oculizerctl.build_request(oculizerctl.parse_args(["scene", "wave"])),

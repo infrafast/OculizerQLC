@@ -1,4 +1,5 @@
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
@@ -56,6 +57,17 @@ class SceneCacheCliTests(unittest.TestCase):
     def test_interactive_explicit_value_is_preserved(self):
         with patch("sys.argv", ["oculize.py", "--scene-cache-size", "4"]):
             self.assertEqual(oculize.parse_args().scene_cache_size, 4)
+
+    def test_both_entry_points_read_saved_audio_selector_and_preserve_explicit_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "oculizer.json"
+            config.write_text('{"audio": {"input_device": "USB Capture"}}')
+            for module in (oculize, oculizer_service):
+                with patch("sys.argv", [module.__name__, "--config", str(config)]):
+                    self.assertEqual(module.parse_args().input_device, "USB Capture")
+                with patch("sys.argv", [module.__name__, "--config", str(config),
+                                        "--input-device", "default"]):
+                    self.assertEqual(module.parse_args().input_device, "default")
 
     def test_input_device_is_the_only_live_audio_selector(self):
         with patch("sys.argv", ["oculize.py", "--input-device", "USB Capture"]):

@@ -1115,7 +1115,7 @@ The Web process must add no audio stream, FFT, resampler, inference call, contin
 - use `0.75 s` as the initial Raspberry Pi recommended minimum for prediction or fast-detection intervals, not as a universal hard rule. Review every exposed field individually and provide meaningful hard bounds plus narrower recommended bounds wherever operational evidence or algorithm constraints justify them; input controls and mouseover help must show the same metadata;
 - never return the QLC+ encryption key to the browser. Secret editing is excluded from the first milestone.
 
-The Web child controls only the headless runtime that owns it. Do not expose a runtime selector: service and local headless launches intentionally share application configuration, while only the installed service has a deployment overlay. Group overlay-backed values in a collapsed **Service startup** section and show both trusted resolved paths. Never accept an arbitrary filesystem path from HTTP. `oculize.py` neither hosts nor appears in the Web interface.
+The Web child controls only the headless runtime that owns it. Do not expose a runtime selector: service and local headless launches intentionally share application configuration, while only the installed service has a deployment overlay. Group overlay-backed Web listener values in a collapsed **Service startup** section; the separately presented Audio input card shows its effective source, and the header shows both trusted resolved paths. Never accept an arbitrary filesystem path from HTTP. `oculize.py` neither hosts nor appears in the Web interface.
 
 ### Shared telemetry and low-resource UI
 
@@ -1170,6 +1170,33 @@ Final acceptance was recorded on 2026-08-14 after Raspberry Pi service and LAN o
 
 Operator decisions recorded on 2026-08-14: the Web child controls its owning headless runtime and exposes the shared application configuration plus a collapsed service-only deployment section when applicable; field limits are reviewed individually and `0.75 s` is a Raspberry Pi cadence recommendation/example; LAN control deliberately has neither password nor prominent warning; hot-safe fields apply immediately while audio-device and other startup-owned changes are saved with a launch-mode-aware restart proposal; the Web server is an isolated child embedded in the headless Oculizer lifecycle, never an independent service, and is omitted completely with `--no-web`. Phase 11 implementation may begin from Milestone 11.1.
 
+### Follow-up AUDIO-INPUT-SELECT-01 — audio source selection and on-demand monitoring
+
+Status: **Implemented — awaiting live Raspberry Pi and standalone CLI validation**
+
+- [x] replace the generic audio-device field with a dedicated input card using the existing revision-aware configuration API and explicit PortAudio inventory;
+- [x] always offer the OS default, save unique exact names where possible, distinguish duplicate or reserved names by index, refresh on demand, and retain configured or draft selectors;
+- [x] distinguish the running input name from the saved next-launch selector and offer the existing confirmed service restart or manual CLI relaunch workflow; keep the installed deployment overlay authoritative for machine-specific settings;
+- [x] provide a Monitor toggle, off by default, using existing RMS telemetry with a 30-segment −60 to 0 dBFS display, 2 Hz status polling while enabled and the original 1 Hz rate otherwise; keep the graph at approximately 1 Hz;
+- [x] allow the same input inventory and persistent selector change through `oculizerctl audio-devices` and `oculizerctl audio-input [SELECTOR]` for either running mode;
+- [ ] validate actual device enumeration, selection and capture after restart on Raspberry Pi and macOS/foreground CLI; verify monitor on/off resource behavior and the Web child across service restart.
+
+No second capture stream, audio analysis, worker, dependency, persistent monitor
+setting or new HTTP endpoint is required. The dedicated card's Apply saves
+only the input field; the full configuration form still supports transactional
+apply for all fields. The selector is applied only at startup. A command-line
+`--input-device` or `--audio-file` override still takes priority; remove it
+when relaunching with the persisted selector. An installed service reads
+`audio_input` from its deployment overlay; standalone interactive/headless
+launches read `audio.input_device` from the application JSON. These remain
+independent machine/startup configurations by design.
+
+PortAudio enumeration is explicit and must not tear down or reinitialize the
+active capture stream. A newly connected device may require a runtime restart
+to become visible, and numeric indices can change between launches. Verify
+the active name after restart. Selection does not guarantee that a disconnected
+or busy device will open.
+
 ## Forward roadmap — Phase 12: QLC+ native operator-status caption
 
 Status: **Implemented — awaiting live QLC+ validation**
@@ -1202,6 +1229,44 @@ dedicated low-rate status label. Do not turn it into a clock or heartbeat.
 ## Implementation log
 
 Add an entry for every meaningful change. Use an ISO date and separate delivered behavior, validation, and remaining work.
+
+### 2026-12-31 — AUDIO-INPUT-SELECT-01 input card and opt-in meter
+
+Implemented:
+- move the audio selector into a dedicated Web configuration card, with explicit
+  inventory refresh, configured versus active source, restart feedback and
+  independent audio-only Apply;
+- report the actual opened device name and selector from the common runtime
+  snapshot; reuse the cached name in the terminal instead of querying PortAudio
+  on every UI redraw;
+- prefer unique exact device names, keeping numeric indices for ambiguous names;
+  preserve existing names, aliases and indices without rewriting untouched values;
+- add CLI inventory/read/save commands to the existing control socket client;
+  reuse ConfigurationStore in both launch modes and preserve explicit launch
+  overrides and service deployment precedence;
+- implement Monitor as a temporary browser toggle; at most 2 Hz status polling
+  while enabled, baseline 1 Hz otherwise, no extra DSP and no independent meter
+  history or worker.
+
+Validation:
+- 33 focused Python tests passed with the real configuration store and mocked
+  runtime/control where applicable (config editor, runtime control, CLI client,
+  service launcher);
+- 49 audio-source, runtime configuration, terminal UI and CLI argument tests
+  passed with unavailable librosa, sounddevice and predictor imports stubbed
+  for hardware-independent execution; no physical input or inference ran;
+- 3 dependency-free Node tests passed (`node --test tests/test_audio_monitor.js`),
+  covering inventory refresh/draft retention, audio-only apply/active source,
+  dBFS display and the Monitor polling lifecycle;
+- Python compilation, JavaScript syntax and whitespace checks passed.
+  The three HTTP/control-socket integration tests could not start because
+  this environment prohibits Unix sockets; a real browser run was also
+  unavailable. These are not counted as passed.
+
+Remaining: live Raspberry Pi and standalone CLI acceptance, including service
+restart, USB source availability, visual meter behavior and CPU/queue/thermal
+comparison with Monitor off and on. No measured Raspberry Pi resource claim
+is made yet.
 
 ### 2026-08-14 — Phase 11 embedded Web implementation accepted on Raspberry Pi 5
 
