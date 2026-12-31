@@ -159,7 +159,9 @@ selector must be present at startup; it is not replaced by a default device.
 The **Monitor** toggle is off by default. When enabled it displays the existing
 RMS as a 30-segment dBFS meter (−60 to 0 dBFS) and increases the browser status
 poll from 1 Hz to 2 Hz. Disabling it or collapsing Audio restores the original cadence without
-adding audio processing or opening an additional capture stream. The graph continues at its normal rate.
+adding audio processing or opening an additional capture stream. The graph continues at its normal rate,
+using the same fixed −60 to 0 dBFS display scale as Monitor (with the raw RMS
+value still shown below the graph).
 
 Apply configuration in the Audio input card to save only that setting; the
 main configuration button still applies the full form. Restart the service,

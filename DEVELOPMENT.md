@@ -1177,7 +1177,7 @@ Status: **Implemented — awaiting live Raspberry Pi and standalone CLI validati
 - [x] replace the generic audio-device field with a dedicated input card inside a collapsed Audio section using the existing revision-aware configuration API and explicit PortAudio inventory;
 - [x] always offer the OS default, save unique exact names where possible, distinguish duplicate or reserved names by index, refresh on demand, and retain configured or draft selectors;
 - [x] distinguish the running input name from the saved next-launch selector and offer the existing confirmed service restart or manual CLI relaunch workflow; keep the installed deployment overlay authoritative for machine-specific settings;
-- [x] provide a Monitor toggle, off by default, using existing RMS telemetry with a 30-segment −60 to 0 dBFS display, 2 Hz status polling while enabled and the original 1 Hz rate otherwise; collapsing Audio disables Monitor automatically; keep the graph at approximately 1 Hz;
+- [x] provide a Monitor toggle, off by default, using existing RMS telemetry with a 30-segment −60 to 0 dBFS display, 2 Hz status polling while enabled and the original 1 Hz rate otherwise; collapsing Audio disables Monitor automatically; keep the graph at approximately 1 Hz with the same fixed −60 to 0 dBFS display scale and labeled axis;
 - [x] allow the same input inventory and persistent selector change through `oculizerctl audio-devices` and `oculizerctl audio-input [SELECTOR]` for either running mode;
 - [x] enumerate physical capture and output monitor sources exposed by PipeWire, when its ALSA bridge and pactl are available, without adding an audio backend;
 - [ ] validate actual device enumeration, selection and capture after restart on Raspberry Pi and macOS/foreground CLI; verify monitor on/off resource behavior and the Web child across service restart.
@@ -1267,6 +1267,17 @@ Add an entry for every meaningful change. Use an ISO date and separate delivered
 - Four dependency-free Node tests pass, including the new collapsed-section
   and monitor lifecycle regression. Actual browser/target validation remains
   outstanding.
+
+### 2026-12-31 — Align Web graph with the audio meter
+
+- use one browser-side RMS-to-dBFS conversion and fixed −60 to 0 dBFS display
+  scale for the 60-second graph and Monitor; add axis graduations while
+  retaining scene colors, transition labels and the raw RMS readout;
+- retain the existing graph cadence, Monitor toggle, capture, and prediction
+  behavior; no runtime configuration or API changes;
+- six dependency-free Node tests pass, covering the shared scale, zero and
+  out-of-range levels, invalid input, canvas coordinates and scene colors.
+  Visual Raspberry Pi/browser acceptance remains pending.
 
 ### 2026-12-31 — AUDIO-INPUT-SELECT-01 input card and opt-in meter
 

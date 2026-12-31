@@ -39,7 +39,7 @@ function fixture() {
         restart_required:['audio.input_device'],
       }})};
     },
-    window:{runtimeStatus:null},
+    window:{runtimeStatus:null},devicePixelRatio:1,
   });
   vm.runInContext(app,sandbox);
   return {element,intervals,requests,run:expr=>vm.runInContext(expr,sandbox)};
@@ -120,4 +120,44 @@ test('audio is collapsed by default and closing it stops monitoring', () => {
   f.element('#audio-section').open=true;
   f.run('onAudioSectionToggle()');
   assert.deepEqual(f.intervals,[1000,500,1000]);
+});
+
+test('graph and Monitor share a bounded dBFS display scale', () => {
+  const f=fixture();
+  const fraction=rms=>f.run(`audioLevelFraction(rmsToDbfs(${rms}))`);
+  assert.equal(fraction(0),0);
+  assert.equal(fraction(0.0001),0);
+  assert.equal(fraction(0.001),0);
+  assert.ok(Math.abs(fraction(0.01)-1/3)<1e-10);
+  assert.ok(Math.abs(fraction(0.14465)-0.7198)<0.001);
+  assert.equal(fraction(1),1);
+  assert.equal(fraction(2),1);
+  for(const rms of ['null','NaN','Infinity','-1'])assert.equal(f.run(`rmsToDbfs(${rms})`),null);
+
+  f.run('monitor=true;renderMeter(0.14465)');
+  assert.equal(f.element('#audio-db').textContent,'-16.8 dBFS');
+  assert.equal(f.element('#audio-meter').children.filter(s=>s.classList.lit).length,
+    Math.floor(fraction(0.14465)*30));
+});
+
+test('graph renders a labeled dBFS axis while Monitor is off and keeps scene colors', () => {
+  const f=fixture(),lines=[],labels=[];
+  const ctx={
+    scale(){},clearRect(){},beginPath(){},moveTo(){},
+    lineTo(x,y){lines.push({x,y,color:this.strokeStyle})},stroke(){},
+    fillText(text,x,y){labels.push({text,x,y})},measureText(text){return {width:text.length*6}},
+  };
+  Object.assign(f.element('#graph'),{clientWidth:400,getContext:()=>ctx});
+  f.run(`const now=Date.now();samples=[
+    {t:now-5000,v:0,scene:'silent',route:'priority_silence'},
+    {t:now-4000,v:0.14465,scene:'announcement',route:'priority_speech',changed:true},
+    {t:now-3000,v:1,scene:'party',route:'normal',changed:true}
+  ];draw()`);
+  assert.deepEqual(labels.slice(0,5).map(p=>p.text),['0 dBFS','-15','-30','-45','-60']);
+  assert.ok(Math.abs(lines[5].y-(171-f.run('audioLevelFraction(rmsToDbfs(0.14465))')*162))<1e-10);
+  assert.equal(lines[5].color,'#ffb84d');
+  assert.equal(lines[6].y,9);
+  assert.equal(lines[6].color,'#49b6ff');
+  assert.equal(labels[5].text,'announcement');
+  assert.equal(f.run('monitor'),false);
 });

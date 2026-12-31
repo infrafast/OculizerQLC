@@ -1,9 +1,44 @@
 const $=s=>document.querySelector(s);let revision=null,schema=[],samples=[],savedAudio=null,monitor=false,statusTimer=null,statusBusy=false,lastGraphSample=0,applying=false;const api=(path,options={})=>fetch(path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}}).then(async r=>{const b=await r.json();if(!b.ok)throw Error(b.error||`HTTP ${r.status}`);return b.result});
 function setConnection(ok,text){const e=$('#connection');e.textContent=text;e.className=`pill ${ok?'good':'bad'}`}
 function renderMode(mode){const modes={auto:$('#mode-auto'),pause:$('#mode-pause'),scene:$('#apply-scene')};Object.entries(modes).forEach(([name,button])=>{const active=mode===name;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))})}
-async function status(){if(statusBusy)return;statusBusy=true;try{const s=await api('/api/status');window.runtimeStatus=s;setConnection(true,s.mode);renderMode(s.mode);renderAudioStatus(s);$('#scene').textContent=s.resolved_scene||s.active_scene||'—';$('#prediction').textContent=s.predicted_scene||s.latest_prediction||'—';$('#route').textContent=s.route_reason||s.transition_block_reason||'—';$('#lighting').textContent=s.lighting_state||'—';$('#rms').textContent=s.audio_rms==null?'—':Number(s.audio_rms).toFixed(5);$('#queue').textContent=s.prediction_queue_depth==null?'—':`${s.prediction_queue_depth} (max ${s.prediction_queue_max_seen??'—'})`;if($('#graph-enabled').checked&&s.audio_rms!=null&&Date.now()-lastGraphSample>=950){lastGraphSample=Date.now();const scene=s.resolved_scene||'',previous=samples.at(-1)?.scene;samples.push({t:Date.now(),v:Math.max(0,Number(s.audio_rms)),scene,route:s.route_reason||'',changed:previous!=null&&scene!==previous});samples=samples.filter(x=>x.t>Date.now()-60000);draw()}}catch(e){setConnection(false,'Disconnected');window.runtimeStatus=null;renderAudioStatus(null)}finally{statusBusy=false}}
+async function status(){if(statusBusy)return;statusBusy=true;try{const s=await api('/api/status');window.runtimeStatus=s;setConnection(true,s.mode);renderMode(s.mode);renderAudioStatus(s);$('#scene').textContent=s.resolved_scene||s.active_scene||'—';$('#prediction').textContent=s.predicted_scene||s.latest_prediction||'—';$('#route').textContent=s.route_reason||s.transition_block_reason||'—';$('#lighting').textContent=s.lighting_state||'—';$('#rms').textContent=s.audio_rms==null?'—':Number(s.audio_rms).toFixed(5);$('#queue').textContent=s.prediction_queue_depth==null?'—':`${s.prediction_queue_depth} (max ${s.prediction_queue_max_seen??'—'})`;if($('#graph-enabled').checked&&rmsToDbfs(s.audio_rms)!=null&&Date.now()-lastGraphSample>=950){lastGraphSample=Date.now();const scene=s.resolved_scene||'',previous=samples.at(-1)?.scene;samples.push({t:Date.now(),v:Math.max(0,Number(s.audio_rms)),scene,route:s.route_reason||'',changed:previous!=null&&scene!==previous});samples=samples.filter(x=>x.t>Date.now()-60000);draw()}}catch(e){setConnection(false,'Disconnected');window.runtimeStatus=null;renderAudioStatus(null)}finally{statusBusy=false}}
 function graphColor(p){if(p.route==='priority_speech'||p.scene==='announcement')return'#ffb84d';if(p.route==='priority_silence'||p.scene==='silent')return'#b58cff';return'#49b6ff'}
-function draw(){const c=$('#graph'),d=devicePixelRatio||1,w=c.clientWidth,h=180;c.width=w*d;c.height=h*d;const x=c.getContext('2d');x.scale(d,d);x.clearRect(0,0,w,h);x.strokeStyle='#2d3841';for(let i=1;i<4;i++){x.beginPath();x.moveTo(0,i*h/4);x.lineTo(w,i*h/4);x.stroke()}if(samples.length<2)return;const start=Date.now()-60000,point=p=>({x:(p.t-start)/60000*w,y:h-Math.min(1,p.v)*h});x.lineWidth=2;for(let i=1;i<samples.length;i++){const a=point(samples[i-1]),b=point(samples[i]);x.strokeStyle=graphColor(samples[i]);x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}x.font='11px system-ui';const laneEnds=[-Infinity,-Infinity,-Infinity];samples.filter(p=>p.changed).forEach(p=>{const px=point(p).x,textWidth=x.measureText(p.scene).width;let lane=laneEnds.findIndex(end=>px>end+6);if(lane<0)lane=laneEnds.indexOf(Math.min(...laneEnds));x.fillStyle=graphColor(p);x.fillText(p.scene,px+3,14+lane*13);laneEnds[lane]=px+textWidth})}
+// The graph and Monitor use the same fixed RMS-to-dBFS display scale.
+const AUDIO_DB_MIN=-60,AUDIO_DB_MAX=0;
+function rmsToDbfs(rms){
+  if(rms==null||!Number.isFinite(Number(rms))||Number(rms)<0)return null;
+  return Number(rms)>0?20*Math.log10(Number(rms)):-Infinity;
+}
+function clampAudioDbfs(db){return db==null?AUDIO_DB_MIN:Math.max(AUDIO_DB_MIN,Math.min(AUDIO_DB_MAX,db))}
+function audioLevelFraction(db){return (clampAudioDbfs(db)-AUDIO_DB_MIN)/(AUDIO_DB_MAX-AUDIO_DB_MIN)}
+function draw(){
+  const c=$('#graph'),d=devicePixelRatio||1,w=c.clientWidth,h=180;
+  if(!w)return;
+  c.width=w*d;c.height=h*d;
+  const x=c.getContext('2d');x.scale(d,d);x.clearRect(0,0,w,h);
+  const left=Math.min(48,w/3),right=w-2,top=9,bottom=h-9,plotHeight=bottom-top;
+  const y=db=>bottom-audioLevelFraction(db)*plotHeight;
+  x.font='11px system-ui';x.textAlign='right';x.fillStyle='#98a7b4';x.strokeStyle='#2d3841';
+  for(let db=AUDIO_DB_MAX;db>=AUDIO_DB_MIN;db-=15){
+    const py=y(db);x.beginPath();x.moveTo(left,py);x.lineTo(right,py);x.stroke();
+    x.fillText(db===0?'0 dBFS':String(db),left-5,py+4);
+  }
+  if(samples.length<2)return;
+  const start=Date.now()-60000,point=p=>({x:left+(p.t-start)/60000*(right-left),y:y(rmsToDbfs(p.v))});
+  x.lineWidth=2;
+  for(let i=1;i<samples.length;i++){
+    const a=point(samples[i-1]),b=point(samples[i]);
+    x.strokeStyle=graphColor(samples[i]);x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke();
+  }
+  x.textAlign='left';
+  const laneEnds=[-Infinity,-Infinity,-Infinity];
+  samples.filter(p=>p.changed).forEach(p=>{
+    const textWidth=x.measureText(p.scene).width,px=Math.max(left,Math.min(point(p).x+3,right-textWidth));
+    let lane=laneEnds.findIndex(end=>px>end+6);
+    if(lane<0)lane=laneEnds.indexOf(Math.min(...laneEnds));
+    x.fillStyle=graphColor(p);x.fillText(p.scene,px,top+12+lane*13);laneEnds[lane]=px+textWidth;
+  });
+}
 function help(f){let limits=[];if(f.minimum!=null)limits.push(`min ${f.minimum}`);if(f.maximum!=null)limits.push(`max ${f.maximum}`);if(f.recommended_minimum!=null||f.recommended_maximum!=null)limits.push(`recommended ${f.recommended_minimum??'—'}–${f.recommended_maximum??'—'}`);return `${f.help}${limits.length?` (${limits.join(', ')}${f.unit?' '+f.unit:''})`:''}`}
 function renderFields(values){const root=$('#fields');root.className='';root.innerHTML='';const groups=new Map();schema.filter(f=>f.path!=='audio.input_device').forEach(f=>{if(!groups.has(f.section))groups.set(f.section,[]);groups.get(f.section).push(f)});groups.forEach((fields,name)=>{const details=document.createElement('details');details.className='config-section';const summary=document.createElement('summary');summary.textContent=`${name} (${fields.length})`;const grid=document.createElement('div');grid.className='field-grid';fields.forEach(f=>{const row=document.createElement('div');row.className='field';row.title=help(f);const label=document.createElement('label');label.htmlFor=`f-${f.path}`;label.textContent=f.label;const small=document.createElement('small');const source=f.source==='deployment'?'service deployment':'application config';small.textContent=help(f)+(f.apply_mode==='restart'?' · Restart required':' · Live')+` · Source: ${source}`;small.className=f.apply_mode==='restart'?'restart':'';label.appendChild(small);let input;if(f.kind==='choice'){input=document.createElement('select');f.choices.forEach(v=>input.add(new Option(v,v)))}else{input=document.createElement('input');input.type=f.kind==='boolean'?'checkbox':f.kind==='number'?'number':'text';if(f.minimum!=null)input.min=f.minimum;if(f.maximum!=null)input.max=f.maximum;if(f.kind==='number')input.step='any'}input.id=`f-${f.path}`;input.dataset.path=f.path;if(f.kind==='boolean')input.checked=Boolean(values[f.path]);else input.value=values[f.path]??'';row.append(label,input);grid.append(row)});details.append(summary,grid);root.append(details)})}
 const audioInput=()=>document.getElementById('f-audio.input_device');
@@ -32,10 +67,9 @@ async function refreshAudioDevices(){
 }
 function renderMeter(rms){
   const meter=$('#audio-meter'),output=$('#audio-db');
-  const valid=monitor&&rms!=null&&Number.isFinite(Number(rms))&&Number(rms)>=0;
-  const db=valid&&Number(rms)>0?20*Math.log10(Number(rms)):-Infinity;
-  const level=valid?Math.max(-60,Math.min(0,db)):-60;
-  const count=Math.floor((level+60)/60*30);
+  const db=rmsToDbfs(rms),valid=monitor&&db!=null;
+  const level=clampAudioDbfs(valid?db:null);
+  const count=Math.floor(audioLevelFraction(level)*30);
   [...meter.children].forEach((segment,i)=>segment.classList.toggle('lit',valid&&i<count));
   const label=!monitor?'Off':!valid?'—':db===-Infinity?'−∞ dBFS':`${db.toFixed(1)} dBFS`;
   output.textContent=label;
