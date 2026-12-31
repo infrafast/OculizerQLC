@@ -15,7 +15,7 @@ function populateAudioDevices(devices,selected){
     const selector=String(d.selector??d.index);
     input.add(new Option(`${d.name} · ${d.channels} ch${d.default?' · system default':''}${selector===String(d.index)?` · index ${d.index}`:''}`,selector));
     // Preserve an existing numeric configuration without silently converting it.
-    if(value===String(d.index)&&selector!==value)input.add(new Option(`${d.name} · index ${d.index} (configured)`,value));
+    if(d.index!=null&&value===String(d.index)&&selector!==value)input.add(new Option(`${d.name} · index ${d.index} (configured)`,value));
   });
   if(![...input.options].some(o=>o.value===value))input.add(new Option(`${value} (configured selector)`,value));
   input.value=value;

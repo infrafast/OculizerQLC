@@ -143,8 +143,20 @@ names are saved where possible, rather than unstable indices. Duplicate or
 reserved names use their index. If a USB device does not appear after plugging
 it in, PortAudio may require a runtime restart before it can enumerate it.
 
-The active input name is independent of the selected configuration. The
-**Monitor** toggle is off by default. When enabled it displays the existing
+The active input name is independent of the selected configuration.
+
+On Linux with a PipeWire ALSA bridge and `pactl` available, the inventory
+also lists individual PipeWire capture sources and output-monitor sources,
+using selectors such as `pipewire:alsa_input.usb-Console-00.stereo`. Select
+the **physical input** connected to an external mixer (rather than a Monitor
+of a playback output). The same selector is shown by `--list-devices` and
+`oculizerctl audio-devices`. The chosen source is routed through the existing
+PortAudio capture stream; it does not change the system default or the routing
+of MPD, QLC+, or other applications. If PipeWire discovery is unavailable,
+standard PortAudio selectors remain available. A saved explicit PipeWire
+selector must be present at startup; it is not replaced by a default device.
+
+The **Monitor** toggle is off by default. When enabled it displays the existing
 RMS as a 30-segment dBFS meter (−60 to 0 dBFS) and increases the browser status
 poll from 1 Hz to 2 Hz. Disabling it or collapsing Audio restores the original cadence without
 adding audio processing or opening an additional capture stream. The graph continues at its normal rate.

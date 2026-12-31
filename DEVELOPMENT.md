@@ -1179,6 +1179,7 @@ Status: **Implemented — awaiting live Raspberry Pi and standalone CLI validati
 - [x] distinguish the running input name from the saved next-launch selector and offer the existing confirmed service restart or manual CLI relaunch workflow; keep the installed deployment overlay authoritative for machine-specific settings;
 - [x] provide a Monitor toggle, off by default, using existing RMS telemetry with a 30-segment −60 to 0 dBFS display, 2 Hz status polling while enabled and the original 1 Hz rate otherwise; collapsing Audio disables Monitor automatically; keep the graph at approximately 1 Hz;
 - [x] allow the same input inventory and persistent selector change through `oculizerctl audio-devices` and `oculizerctl audio-input [SELECTOR]` for either running mode;
+- [x] enumerate physical capture and output monitor sources exposed by PipeWire, when its ALSA bridge and pactl are available, without adding an audio backend;
 - [ ] validate actual device enumeration, selection and capture after restart on Raspberry Pi and macOS/foreground CLI; verify monitor on/off resource behavior and the Web child across service restart.
 
 No second capture stream, audio analysis, worker, dependency, persistent monitor
@@ -1229,6 +1230,33 @@ dedicated low-rate status label. Do not turn it into a clock or heartbeat.
 ## Implementation log
 
 Add an entry for every meaningful change. Use an ISO date and separate delivered behavior, validation, and remaining work.
+
+### 2026-12-31 — AUDIO-INPUT-SELECT-01 PipeWire source discovery
+
+- Raspberry Pi PortAudio reported only the generic pipewire and default ALSA
+  devices. Operator-provided diagnostics showed two physical capture sources
+  (AB13X and Unitek) plus their two output monitors. An external mixer feed
+  must be selected as a capture source, not a local playback monitor.
+- A ten-second arecord test confirmed that PIPEWIRE_NODE and
+  stream.capture.sink=true routed capture to Unitek monitor FL/FR without
+  changing global audio defaults.
+- Extend explicit inventory with one bounded pactl JSON query when Linux
+  exposes the PipeWire bridge. Persist a namespaced source name rather than
+  a transient PipeWire object ID. Resolve it at launch, use the existing
+  PortAudio stream and scope the target and capture-sink properties to its
+  open. Reject missing explicit selectors rather than silently selecting a
+  default. Keep existing PortAudio selectors as fallback and keep physical
+  capture sources ahead of output monitors.
+- Preserve the existing channel processing policy and use source-reported
+  sample rate/channel capacity for explicit PipeWire selections. No new
+  capture backend, Python dependency, worker or continuous enumeration.
+- Five focused PipeWire tests, eleven runtime control tests, seven
+  configuration editor tests and four JavaScript tests passed. Fifty-one
+  other focused Python tests passed with audio/model imports stubbed as
+  before. Compile and whitespace checks passed.
+- Real Oculizer capture from the mixer input on Raspberry Pi is still pending.
+  The successful arecord test validates the monitor path but not the complete
+  Oculizer integration or capture from the Behringer mixer.
 
 ### 2026-12-31 — AUDIO-INPUT-SELECT-01 collapsible Audio section
 

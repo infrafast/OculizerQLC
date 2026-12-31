@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import os
+import re
+import subprocess
+import sys
 import threading
 import time
 import wave
@@ -14,6 +19,58 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 AudioCallback = Callable[[np.ndarray, int, object, object], None]
+
+
+PIPEWIRE_SELECTOR_PREFIX = "pipewire:"
+
+
+def pipewire_device_index(devices):
+    """Find the ALSA PipeWire bridge exposed by PortAudio."""
+    if not sys.platform.startswith("linux"):
+        return None
+    return next((index for index, device in enumerate(devices)
+                 if device.get("name", "").casefold() == "pipewire"
+                 and int(device.get("max_input_channels", 0)) > 0), None)
+
+
+def list_pipewire_inputs():
+    """Discover PipeWire capture and sink-monitor sources on explicit request."""
+    if not sys.platform.startswith("linux"):
+        return []
+    try:
+        output = subprocess.run(
+            ["pactl", "--format=json", "list", "sources"],
+            capture_output=True, text=True, timeout=1.0, check=True,
+        )
+        sources = json.loads(output.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    if not isinstance(sources, list):
+        return []
+    result = []
+    for source in sources:
+        if not isinstance(source, dict) or str(source.get("driver", "")).casefold() != "pipewire":
+            continue
+        name = source.get("name")
+        spec = re.search(r"(\d+)ch\s+(\d+)Hz", str(source.get("sample_specification", "")))
+        if not isinstance(name, str) or not name or not spec:
+            continue
+        channels, sample_rate = map(int, spec.groups())
+        if channels < 1 or sample_rate < 1:
+            continue
+        monitor = name.endswith(".monitor")
+        result.append({
+            "index": None,
+            "name": str(source.get("description") or name),
+            "selector": PIPEWIRE_SELECTOR_PREFIX + name,
+            "channels": channels,
+            "sample_rate": sample_rate,
+            "default": False,
+            "target": name.removesuffix(".monitor") if monitor else name,
+            "monitor": monitor,
+        })
+    # Physical/virtual capture inputs first, output monitors afterwards.
+    return sorted(result, key=lambda source: source["monitor"])
 
 
 def list_audio_input_devices():
@@ -51,6 +108,8 @@ def list_audio_input_devices():
             "channels": channels,
             "default": index == default_index,
         })
+    if pipewire_device_index(devices) is not None:
+        result.extend(list_pipewire_inputs())
     return result
 
 
@@ -76,6 +135,8 @@ class SoundDeviceAudioSource:
         sample_rate,
         block_size,
         callback,
+        pipewire_target=None,
+        pipewire_monitor=False,
         interrupt_timeout: float = 0.5,
         shutdown_timeout: float = 2.0,
     ):
@@ -84,6 +145,8 @@ class SoundDeviceAudioSource:
         self.sample_rate = int(sample_rate)
         self.block_size = int(block_size)
         self.callback = callback
+        self.pipewire_target = pipewire_target
+        self.pipewire_monitor = pipewire_monitor
         self.interrupt_timeout = float(interrupt_timeout)
         self.shutdown_timeout = float(shutdown_timeout)
         if self.interrupt_timeout <= 0:
@@ -100,14 +163,34 @@ class SoundDeviceAudioSource:
     def start(self) -> None:
         import sounddevice as sd
 
-        self.stream = sd.InputStream(
-            device=self.device,
-            channels=self.channels,
-            samplerate=self.sample_rate,
-            blocksize=self.block_size,
-            callback=self.callback,
-        )
-        self.stream.start()
+        # The ALSA plugin consumes these properties when opening the stream.
+        # Scope the process environment to this one open, and never change
+        # WirePlumber's global default or another application's links.
+        environment = {}
+        if self.pipewire_target is not None:
+            environment = {
+                "PIPEWIRE_NODE": self.pipewire_target,
+                "PIPEWIRE_ALSA": "{ stream.capture.sink=" +
+                    ("true" if self.pipewire_monitor else "false") +
+                    " node.dont-fallback=true }",
+            }
+        previous = {key: os.environ.get(key) for key in environment}
+        try:
+            os.environ.update(environment)
+            self.stream = sd.InputStream(
+                device=self.device,
+                channels=self.channels,
+                samplerate=self.sample_rate,
+                blocksize=self.block_size,
+                callback=self.callback,
+            )
+            self.stream.start()
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
     def _timed_native_call(self, stage: str, callback) -> None:
         started = time.monotonic()

@@ -211,6 +211,27 @@ class AudioDeviceResolutionTests(unittest.TestCase):
             query_devices.side_effect = [devices, {"index": 0}]
             self.assertEqual(self.make_controller("default")._get_audio_device_idx(), 0)
 
+    def test_pipewire_selector_resolves_bridge_and_preserves_exact_target(self):
+        selector = "pipewire:alsa_input.usb-Console-00.stereo"
+        controller = self.make_controller(selector)
+        source = {"selector": selector, "target": "alsa_input.usb-Console-00.stereo",
+                  "monitor": False, "channels": 2, "sample_rate": 48000}
+        with patch("oculizer.light.control.sd.query_devices", return_value=[
+            {"name": "pipewire", "max_input_channels": 64}]), patch(
+            "oculizer.audio.sources.sys.platform", "linux"), patch(
+            "oculizer.audio.sources.list_pipewire_inputs", return_value=[source]):
+            self.assertEqual(controller._get_audio_device_idx(), 0)
+            self.assertEqual(controller.pipewire_input, source)
+
+    def test_missing_explicit_pipewire_source_never_resolves_to_default(self):
+        controller = self.make_controller("pipewire:missing")
+        with patch("oculizer.light.control.sd.query_devices", return_value=[
+            {"name": "pipewire", "max_input_channels": 64}]), patch(
+            "oculizer.audio.sources.sys.platform", "linux"), patch(
+            "oculizer.audio.sources.list_pipewire_inputs", return_value=[]):
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                controller._get_audio_device_idx()
+
     def test_accepts_alias_name_and_index(self):
         devices = [
             {"name": "Microphone", "max_input_channels": 1},

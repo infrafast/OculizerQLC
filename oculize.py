@@ -1010,14 +1010,11 @@ if __name__ == "__main__":
     
     # List devices if requested (don't use curses for this)
     if args.list_devices:
-        import sounddevice as sd
-        print("\nAvailable audio devices:")
-        devices = sd.query_devices()
-        print(devices)
+        from oculizer.audio.sources import list_audio_input_devices
         print("\n=== Input Devices ===")
-        for i, device in enumerate(devices):
-            if isinstance(device, dict) and device.get('max_input_channels', 0) > 0:
-                print(f"{i}: {device['name']} ({device['max_input_channels']} channels)")
+        print("default: Default system input")
+        for device in list_audio_input_devices():
+            print(f"{device['selector']}: {device['name']} ({device['channels']} channels)")
     else:
         if args.audio_file:
             logging.info("Starting with looped WAV input: %s", args.audio_file)

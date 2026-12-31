@@ -77,6 +77,7 @@ class Oculizer(threading.Thread):
             )
             logger.info("QLC+ native output initialized; authorization continues asynchronously")
         self.audio_processing_enabled = bool(scene_prediction_enabled)
+        self.pipewire_input = None
         self.device_idx = (
             self._get_audio_device_idx()
             if self.audio_processing_enabled and self.audio_file is None
@@ -169,6 +170,20 @@ class Oculizer(threading.Thread):
     def _get_audio_device_idx(self):
         devices = sd.query_devices()
         selector = self.input_device.casefold()
+
+        from oculizer.audio.sources import (
+            PIPEWIRE_SELECTOR_PREFIX, list_pipewire_inputs, pipewire_device_index,
+        )
+        if self.input_device.startswith(PIPEWIRE_SELECTOR_PREFIX):
+            index = pipewire_device_index(devices)
+            if index is None:
+                raise ValueError("Selected PipeWire source requires the PortAudio PipeWire bridge.")
+            self.pipewire_input = next(
+                (source for source in list_pipewire_inputs()
+                 if source["selector"] == self.input_device), None)
+            if self.pipewire_input is None:
+                raise ValueError(f"PipeWire input '{self.input_device}' is unavailable.")
+            return index
 
         if selector == 'default':
             try:
@@ -630,15 +645,21 @@ class Oculizer(threading.Thread):
         # Use 2 channels if average_dual_channels is enabled, otherwise use default
         device_info = sd.query_devices(self.device_idx)
         main_channels = 2 if self.average_dual_channels else self.channels
-        self.capture_sample_rate = int(round(device_info['default_samplerate']))
+        pipewire_input = getattr(self, "pipewire_input", None)
+        if pipewire_input:
+            main_channels = min(main_channels, pipewire_input["channels"])
+        self.capture_sample_rate = (
+            pipewire_input["sample_rate"] if pipewire_input
+            else int(round(device_info['default_samplerate']))
+        )
         capture_block_size = max(
             1,
             int(round(self.block_size * self.capture_sample_rate / self.sample_rate)),
         )
         
         # Log FFT/reactivity stream configuration
-        fft_device_name = device_info['name']
-        if self.average_dual_channels:
+        fft_device_name = pipewire_input['name'] if pipewire_input else device_info['name']
+        if self.average_dual_channels and main_channels >= 2:
             logger.info(
                 "FFT/Reactivity: '%s' - averaging channels 1-2 at %dHz, analysis at %dHz",
                 fft_device_name,
@@ -662,7 +683,9 @@ class Oculizer(threading.Thread):
                 channels=main_channels,
                 sample_rate=self.capture_sample_rate,
                 block_size=capture_block_size,
-                callback=self.audio_callback
+                callback=self.audio_callback,
+                **({"pipewire_target": pipewire_input["target"],
+                    "pipewire_monitor": pipewire_input["monitor"]} if pipewire_input else {})
             ) as source:
                 self.audio_source = source
                 self.audio_device_name = fft_device_name

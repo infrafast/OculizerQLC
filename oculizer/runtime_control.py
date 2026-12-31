@@ -240,7 +240,9 @@ class RuntimeControl:
             # The default selector remains available even if no input is present.
             if selector != "default":
                 devices = list_audio_input_devices()
-                if not any(selector in (device["selector"], str(device["index"])) for device in devices):
+                if not any(selector == device["selector"] or
+                           (device["index"] is not None and selector == str(device["index"]))
+                           for device in devices):
                     raise ValueError("unknown audio input selector; run audio-devices to list inputs")
             return self.apply_configuration(
                 {"audio.input_device": selector}, current["revision"]
