@@ -1174,10 +1174,10 @@ Operator decisions recorded on 2026-08-14: the Web child controls its owning hea
 
 Status: **Implemented — awaiting live Raspberry Pi and standalone CLI validation**
 
-- [x] replace the generic audio-device field with a dedicated input card using the existing revision-aware configuration API and explicit PortAudio inventory;
+- [x] replace the generic audio-device field with a dedicated input card inside a collapsed Audio section using the existing revision-aware configuration API and explicit PortAudio inventory;
 - [x] always offer the OS default, save unique exact names where possible, distinguish duplicate or reserved names by index, refresh on demand, and retain configured or draft selectors;
 - [x] distinguish the running input name from the saved next-launch selector and offer the existing confirmed service restart or manual CLI relaunch workflow; keep the installed deployment overlay authoritative for machine-specific settings;
-- [x] provide a Monitor toggle, off by default, using existing RMS telemetry with a 30-segment −60 to 0 dBFS display, 2 Hz status polling while enabled and the original 1 Hz rate otherwise; keep the graph at approximately 1 Hz;
+- [x] provide a Monitor toggle, off by default, using existing RMS telemetry with a 30-segment −60 to 0 dBFS display, 2 Hz status polling while enabled and the original 1 Hz rate otherwise; collapsing Audio disables Monitor automatically; keep the graph at approximately 1 Hz;
 - [x] allow the same input inventory and persistent selector change through `oculizerctl audio-devices` and `oculizerctl audio-input [SELECTOR]` for either running mode;
 - [ ] validate actual device enumeration, selection and capture after restart on Raspberry Pi and macOS/foreground CLI; verify monitor on/off resource behavior and the Web child across service restart.
 
@@ -1229,6 +1229,16 @@ dedicated low-rate status label. Do not turn it into a clock or heartbeat.
 ## Implementation log
 
 Add an entry for every meaningful change. Use an ISO date and separate delivered behavior, validation, and remaining work.
+
+### 2026-12-31 — AUDIO-INPUT-SELECT-01 collapsible Audio section
+
+- Place the audio input card inside a native, initially collapsed Audio section
+  consistent with the other configuration groups. Preserve all existing form
+  controls and persistence. Closing the section disables Monitor and restores
+  the normal 1 Hz polling cadence; reopening it leaves Monitor off.
+- Four dependency-free Node tests pass, including the new collapsed-section
+  and monitor lifecycle regression. Actual browser/target validation remains
+  outstanding.
 
 ### 2026-12-31 — AUDIO-INPUT-SELECT-01 input card and opt-in meter
 

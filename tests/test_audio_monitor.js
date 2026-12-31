@@ -102,3 +102,22 @@ test('audio apply sends only its field and shows the actual device until restart
   assert.equal(f.element('#active-audio-device').textContent,'USB Capture');
   assert.equal(f.element('#audio-restart').hidden,true);
 });
+
+test('audio is collapsed by default and closing it stops monitoring', () => {
+  const html=fs.readFileSync(path.join(__dirname,'../oculizer/web/index.html'),'utf8');
+  assert.match(html,/<details id="audio-section" class="config-section">\s*<summary>Audio<\/summary>/);
+  assert.match(html,/<details id="audio-section"[^>]*>[\s\S]*?id="audio-monitor"[\s\S]*?<\/details>/);
+  const f=fixture();
+  f.run('setStatusCadence();statusBusy=true');
+  f.element('#audio-section').open=true;
+  f.run('onAudioSectionToggle();toggleMonitor()');
+  assert.equal(f.element('#audio-monitor').attrs['aria-pressed'],'true');
+  f.element('#audio-section').open=false;
+  f.run('onAudioSectionToggle()');
+  assert.equal(f.element('#audio-monitor').attrs['aria-pressed'],'false');
+  assert.equal(f.element('#audio-db').textContent,'Off');
+  assert.deepEqual(f.intervals,[1000,500,1000]);
+  f.element('#audio-section').open=true;
+  f.run('onAudioSectionToggle()');
+  assert.deepEqual(f.intervals,[1000,500,1000]);
+});

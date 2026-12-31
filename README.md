@@ -136,7 +136,7 @@ the page; a local headless target displays its exact relaunch command.
 
 ### Audio input selection
 
-The Audio input card lists the input devices reported by PortAudio on the
+Expand the **Audio** section (collapsed by default). Its input card lists the input devices reported by PortAudio on the
 target runtime. Refresh (↻) queries the list again without reopening the audio
 stream. Select **Default system input** or a specific device; unique device
 names are saved where possible, rather than unstable indices. Duplicate or
@@ -146,7 +146,7 @@ it in, PortAudio may require a runtime restart before it can enumerate it.
 The active input name is independent of the selected configuration. The
 **Monitor** toggle is off by default. When enabled it displays the existing
 RMS as a 30-segment dBFS meter (−60 to 0 dBFS) and increases the browser status
-poll from 1 Hz to 2 Hz. Disabling it restores the original cadence without
+poll from 1 Hz to 2 Hz. Disabling it or collapsing Audio restores the original cadence without
 adding audio processing or opening an additional capture stream. The graph continues at its normal rate.
 
 Apply configuration in the Audio input card to save only that setting; the
