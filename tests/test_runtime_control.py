@@ -1,4 +1,5 @@
 import json
+import queue
 from pathlib import Path
 import tempfile
 import unittest
@@ -174,8 +175,13 @@ class RuntimeControlTests(unittest.TestCase):
         engine.audio_device_name = "USB Capture"
         engine.latest_prediction = "wave"
         engine.max_queue_depth_seen = 7
+        engine.prediction_audio_queue = queue.Queue(maxsize=100)
+        engine.prediction_audio_queue.put(1)
+        engine.audio_callback_count = 12
+        engine.last_audio_block_at = 98.75
 
-        result = control.handle({"command": "telemetry"})
+        with patch("oculizer.runtime_control.time.monotonic", return_value=100):
+            result = control.handle({"command": "telemetry"})
 
         self.assertEqual(result["mode"], "auto")
         self.assertEqual(result["audio_rms"], 0.125)
@@ -185,6 +191,9 @@ class RuntimeControlTests(unittest.TestCase):
         self.assertIsNone(result["audio_file"])
         self.assertEqual(result["latest_prediction"], "wave")
         self.assertEqual(result["prediction_queue_max_seen"], 7)
+        self.assertEqual(result["prediction_queue_depth"], 1)
+        self.assertEqual(result["audio_callback_count"], 12)
+        self.assertEqual(result["audio_last_block_age_seconds"], 1.25)
 
     def test_audio_input_saved_by_cli_or_web_reaches_next_launch(self):
         control, engine, _master, _frequency = make_control()

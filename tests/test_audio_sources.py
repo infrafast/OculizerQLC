@@ -6,6 +6,7 @@ import tempfile
 import threading
 import unittest
 import wave
+from collections import deque
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -220,6 +221,9 @@ class OculizerShutdownTests(unittest.TestCase):
         engine.block_size = 1024
         engine.hop_length = 512
         engine.current_audio_rms = None
+        engine.audio_callback_count = 0
+        engine.last_audio_block_at = None
+        engine.last_audio_status_log_at = float("-inf")
         engine.current_mel_spectrum = None
         engine.current_mel_sample_rate = None
         captured = np.array([0.25, -0.5], dtype=np.float32)
@@ -238,6 +242,74 @@ class OculizerShutdownTests(unittest.TestCase):
         np.testing.assert_array_equal(mel.call_args.kwargs["y"], captured)
         np.testing.assert_array_equal(engine.current_mel_spectrum, np.array([1.0, 3.0]))
         self.assertEqual(engine.current_mel_sample_rate, 16000)
+        self.assertEqual(engine.audio_callback_count, 1)
+        self.assertIsNotNone(engine.last_audio_block_at)
+
+    def test_callback_status_does_not_discard_audio_and_silence_is_progress(self):
+        engine = object.__new__(Oculizer)
+        engine.running = threading.Event()
+        engine.running.set()
+        engine.audio_callback_count = 0
+        engine.last_audio_block_at = None
+        engine.last_audio_status_log_at = float("-inf")
+        engine._process_audio_block = Mock()
+        silent = np.zeros((4, 1), dtype=np.float32)
+        with patch("oculizer.light.control.time.monotonic", return_value=100), self.assertLogs(
+            "oculizer.light.control", level="WARNING"
+        ) as logs:
+            engine.audio_callback(silent, 4, None, "input overflow")
+            engine.audio_callback(silent, 4, None, "input overflow")
+        self.assertEqual(engine._process_audio_block.call_count, 2)
+        self.assertEqual(engine.audio_callback_count, 2)
+        self.assertEqual(engine.last_audio_block_at, 100)
+        self.assertEqual(len(logs.output), 1)
+
+    def test_callback_error_is_logged_without_marking_block_complete(self):
+        engine = object.__new__(Oculizer)
+        engine.running = threading.Event()
+        engine.running.set()
+        engine.audio_callback_count = 0
+        engine.last_audio_block_at = None
+        engine._process_audio_block = Mock(side_effect=ValueError("test failure"))
+        with self.assertLogs("oculizer.light.control", level="ERROR"), self.assertRaises(ValueError):
+            engine.audio_callback(np.zeros((4, 1)), 4, None, None)
+        self.assertEqual(engine.audio_callback_count, 0)
+        self.assertIsNone(engine.last_audio_block_at)
+
+    def test_prediction_duration_and_cadence_use_monotonic_time(self):
+        engine = object.__new__(Oculizer)
+        engine.running = threading.Event()
+        engine.running.set()
+        engine.prediction_suspended = threading.Event()
+        engine.prediction_audio_queue = queue.Queue(maxsize=100)
+        engine.prediction_audio_queue.put(np.zeros(4))
+        engine.prediction_audio_cache = deque(maxlen=4)
+        engine.prediction_lock = threading.Lock()
+        engine.max_queue_depth_seen = 0
+        engine.queue_pressure_checks = 0
+        engine.fast_detection_config = None
+        engine.prediction_audio_sample_rate = 4
+        engine.prediction_sr = 4
+        engine.prediction_window_seconds = 1
+        engine.prediction_interval = 1
+        engine.last_prediction_time = 0
+        engine.prediction_count = 9
+        engine.scene_cache = deque(maxlen=5)
+        engine.scene_predictor = Mock()
+        def predict(*args, **kwargs):
+            engine.running.clear()
+            return "wave", 1
+        engine.scene_predictor.predict.side_effect = predict
+        with (
+            patch("oculizer.light.control.time.monotonic", side_effect=[100, 100, 100.45]),
+            patch("oculizer.light.control.time.time", return_value=5320000),
+            self.assertLogs("oculizer.light.control", level="INFO") as logs,
+        ):
+            engine.prediction_processing_thread()
+        self.assertEqual(engine.last_prediction_time, 100)
+        self.assertEqual(engine.prediction_count, 10)
+        self.assertTrue(any("Time: 450.0ms" in log for log in logs.output))
+        self.assertFalse(any("exceeded" in log for log in logs.output))
 
     def test_live_runtime_opens_one_shared_audio_source(self):
         engine = object.__new__(Oculizer)
@@ -270,6 +342,7 @@ class OculizerShutdownTests(unittest.TestCase):
         ):
             engine.run()
 
+        engine.process_audio_and_lights.assert_called_once_with()
         source_type.assert_called_once_with(
             device=3,
             channels=1,

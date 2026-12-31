@@ -386,6 +386,11 @@ for the detailed lifecycle and validation procedure.
   `audio.frequency_modulation.bands`.
 - No live audio: run `--list-devices`, then select `default`, an alias, a
   partial device name, or an index.
+- Frozen RMS: inspect `audio_callback_count` and `audio_last_block_age_seconds`
+  in `oculizerctl status`. A rising count and low age mean blocks are still
+  being processed; check the selected physical input and its routing if the
+  level remains zero or constant. If the count stops, inspect the audio
+  callback and PipeWire/ALSA logs before restarting the process.
 - Slow or queued predictions: keep the four-second v6 window and one-second
   interval; inspect queue depth and CPU before tightening them on Raspberry Pi.
 - Control client cannot connect: run `oculizerctl status`; its error lists all

@@ -1268,6 +1268,25 @@ Add an entry for every meaningful change. Use an ISO date and separate delivered
   and monitor lifecycle regression. Actual browser/target validation remains
   outstanding.
 
+### 2026-12-31 — Audio callback diagnostics and monotonic prediction timing
+
+- Raspberry Pi logs showed an apparent 5,321,747 ms prediction at the same
+  instant as initial NTP synchronization, followed by normal 416–509 ms
+  predictions and queue depths well below capacity. Use monotonic time for
+  prediction cadence and elapsed duration;
+- preserve available input when PortAudio reports a callback status,
+  rate-limit those warnings and log callback exceptions explicitly; expose
+  completed block count, age and the actual prediction queue depth through
+  runtime telemetry without adding a worker or capture stream;
+- operator clarified that the separate frozen-RMS symptom occurs when
+  adjusting the Unitek input gain via Raspberry Pi volume control. Compare
+  independent ALSA/PipeWire capture and callback progress while changing
+  gain to isolate the fault. The cause is not yet established. No watchdog,
+  automatic recovery, or service restart workaround.
+- 67 hardware-independent tests passed with unavailable audio/predictor imports
+  stubbed. A Unix-socket integration test was blocked by the environment;
+  real capture and gain-change reproduction on Raspberry Pi are pending.
+
 ### 2026-12-31 — Align Web graph with the audio meter
 
 - use one browser-side RMS-to-dBFS conversion and fixed −60 to 0 dBFS display

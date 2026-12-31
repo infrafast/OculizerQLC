@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 
 from oculizer.runtime_config import (
     configured_dynamic_controls,
@@ -117,12 +118,13 @@ class RuntimeControl:
             backend = getattr(self.oculizer, "backend", None)
             native_state = getattr(getattr(backend, "client", None), "state", None)
             current = getattr(getattr(self.oculizer, "scene_manager", None), "current_scene", None)
-            prediction_queue = getattr(self.oculizer, "prediction_queue", None)
+            prediction_queue = getattr(self.oculizer, "prediction_audio_queue", None)
             try:
                 queue_depth = prediction_queue.qsize()
             except (AttributeError, NotImplementedError):
                 queue_depth = None
             audio_file = getattr(self.oculizer, "audio_file", None)
+            last_block = getattr(self.oculizer, "last_audio_block_at", None)
             return {
                 "mode": self.mode,
                 "manual_scene": self.router.manual_override,
@@ -134,6 +136,11 @@ class RuntimeControl:
                 "predicted_scene": getattr(self.oculizer, "current_predicted_scene", None),
                 "latest_prediction": getattr(self.oculizer, "latest_prediction", None),
                 "audio_rms": getattr(self.oculizer, "current_audio_rms", None),
+                "audio_callback_count": getattr(self.oculizer, "audio_callback_count", None),
+                "audio_last_block_age_seconds": (
+                    round(max(0.0, time.monotonic() - last_block), 3)
+                    if last_block is not None else None
+                ),
                 "audio_input_selector": getattr(self.oculizer, "input_device", None),
                 "audio_device_index": getattr(self.oculizer, "device_idx", None),
                 "audio_device_name": getattr(self.oculizer, "audio_device_name", None),

@@ -25,6 +25,7 @@ from oculizer.light.native_controller import (
 logger = logging.getLogger(__name__)
 
 
+
 def _terminal_line(message=""):
     """Write a terminal line safely while curses newline translation is active."""
     print(message, end="\r\n", flush=True)
@@ -116,6 +117,8 @@ class Oculizer(threading.Thread):
         # Audio quality monitoring
         self.audio_quality_check_interval = 100  # Check every N callbacks
         self.audio_callback_count = 0
+        self.last_audio_block_at = None
+        self.last_audio_status_log_at = float("-inf")
         self.last_audio_rms = None
         self.current_audio_rms = None
         self.current_mel_spectrum = None
@@ -385,7 +388,7 @@ class Oculizer(threading.Thread):
                     continue
                 
                 # Check if it's time for prediction
-                current_time = time.time()
+                current_time = time.monotonic()
                 if current_time - self.last_prediction_time < self.prediction_interval:
                     continue
                 
@@ -419,10 +422,10 @@ class Oculizer(threading.Thread):
                     )
                 
                 # Make prediction (heavy CPU work happens here) - measure time
-                prediction_start_time = time.time()
+                prediction_start_time = time.monotonic()
                 scene, cluster = self.scene_predictor.predict(audio_data, return_cluster=True)
                 semantic_scores = getattr(self.scene_predictor, 'last_audioset_scores', None)
-                prediction_duration = time.time() - prediction_start_time
+                prediction_duration = time.monotonic() - prediction_start_time
                 
                 # Update state with lock
                 with self.prediction_lock:
@@ -542,15 +545,28 @@ class Oculizer(threading.Thread):
             self.prediction_thread = threading.Thread(target=self.prediction_processing_thread, daemon=True)
             self.prediction_thread.start()
 
-    def audio_callback(self, indata, frames, time, status):
-        if status:
-            logger.warning("Audio callback status: %s", status)
-            return
-        
-        # Check if still running to avoid operations after stop
+    def audio_callback(self, indata, frames, time_info, status):
         if not self.running.is_set():
             return
-        
+        if status:
+            # PortAudio can report a discontinuity alongside usable input.
+            # Do not discard every block during an overflow or flood the log.
+            now = time.monotonic()
+            if now - self.last_audio_status_log_at >= 5.0:
+                logger.warning("Audio callback status: %s", status)
+                self.last_audio_status_log_at = now
+        if not frames or indata.size == 0:
+            return
+        try:
+            self._process_audio_block(indata)
+        except Exception:
+            logger.exception("Audio callback failed")
+            raise
+        # A completed block, including valid silence, proves capture progress.
+        self.last_audio_block_at = time.monotonic()
+        self.audio_callback_count += 1
+
+    def _process_audio_block(self, indata):
         # Optionally average channels 1 and 2 from the one input device.
         if self.average_dual_channels and len(indata.shape) > 1 and indata.shape[1] >= 2:
             # Average the first two channels (0 and 1, which are channels 1 and 2)
@@ -678,6 +694,7 @@ class Oculizer(threading.Thread):
             # Start the shared audio stream for analysis and prediction.
             from oculizer.audio.sources import SoundDeviceAudioSource
 
+            self.last_audio_block_at = None
             with SoundDeviceAudioSource(
                 device=self.device_idx,
                 channels=main_channels,
